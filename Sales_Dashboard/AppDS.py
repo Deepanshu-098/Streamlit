@@ -1,20 +1,19 @@
 import streamlit as st
 import pandas as pd
-import plotly.express as px
 
-# Page configuration
+# Page Configuration
 st.set_page_config(
     page_title="Sales Analytics Dashboard",
     page_icon="📊",
     layout="wide"
 )
 
-# Dashboard title
+# Dashboard Title
 st.title("📊 Sales Analytics Dashboard")
-st.markdown("Analyse and visualize your sales data")
+st.write("Analyse and visualize your sales dataset")
 st.divider()
 
-# Upload dataset
+# Upload Dataset
 uploaded_file = st.sidebar.file_uploader(
     "Upload Sales Dataset",
     type=["csv", "xlsx"]
@@ -22,17 +21,21 @@ uploaded_file = st.sidebar.file_uploader(
 
 if uploaded_file is not None:
 
-    # Read dataset
-    if uploaded_file.name.endswith(".csv"):
-        df = pd.read_csv(uploaded_file)
-    else:
-        df = pd.read_excel(uploaded_file)
+    # Read Dataset
+    try:
+        if uploaded_file.name.lower().endswith(".csv"):
+            df = pd.read_csv(uploaded_file)
+        else:
+            df = pd.read_excel(uploaded_file)
+    except Exception as e:
+        st.error(f"Unable to read dataset: {e}")
+        st.stop()
 
     df.columns = df.columns.str.strip()
 
     st.sidebar.success("Dataset uploaded successfully!")
 
-    # Dataset information
+    # Dataset Overview
     st.subheader("📋 Dataset Overview")
 
     col1, col2, col3 = st.columns(3)
@@ -41,11 +44,11 @@ if uploaded_file is not None:
     col2.metric("Total Columns", len(df.columns))
     col3.metric("Missing Values", int(df.isnull().sum().sum()))
 
-    # Dataset preview
-    with st.expander("View Uploaded Dataset"):
-        st.dataframe(df, use_container_width=True)
+    # Dataset Preview
+    with st.expander("View Original Dataset"):
+        st.dataframe(df)
 
-    # Identify numerical and categorical columns
+    # Identify Columns
     numeric_columns = df.select_dtypes(
         include="number"
     ).columns.tolist()
@@ -55,10 +58,10 @@ if uploaded_file is not None:
     ).columns.tolist()
 
     if not numeric_columns:
-        st.warning("No numerical columns found.")
+        st.error("No numerical columns found.")
         st.stop()
 
-    # Sidebar controls
+    # Sidebar Settings
     st.sidebar.header("Dashboard Settings")
 
     sales_column = st.sidebar.selectbox(
@@ -66,12 +69,21 @@ if uploaded_file is not None:
         numeric_columns
     )
 
+    category_options = [
+        col for col in df.columns
+        if col != sales_column
+    ]
+
+    if not category_options:
+        st.warning("Dataset needs another column for grouping.")
+        st.stop()
+
     category_column = st.sidebar.selectbox(
         "Select Category Column",
-        df.columns.tolist()
+        category_options
     )
 
-    # Data filtering
+    # Filter Dataset
     filtered_df = df.copy()
 
     if categorical_columns:
@@ -94,34 +106,31 @@ if uploaded_file is not None:
         ]
 
     if filtered_df.empty:
-        st.warning("No records match the selected filters.")
+        st.warning("No data available for selected filters.")
         st.stop()
 
-    # Key performance indicators
+    # Key Performance Indicators
     st.divider()
     st.subheader("📈 Key Performance Indicators")
 
     total_sales = filtered_df[sales_column].sum()
     average_sales = filtered_df[sales_column].mean()
     maximum_sales = filtered_df[sales_column].max()
+    minimum_sales = filtered_df[sales_column].min()
 
-    k1, k2, k3, k4 = st.columns(4)
+    c1, c2, c3, c4 = st.columns(4)
 
-    k1.metric("Total Sales", f"{total_sales:,.2f}")
-    k2.metric("Average Sales", f"{average_sales:,.2f}")
-    k3.metric("Maximum Sale", f"{maximum_sales:,.2f}")
-    k4.metric("Transactions", len(filtered_df))
+    c1.metric("Total Sales", f"{total_sales:,.2f}")
+    c2.metric("Average Sales", f"{average_sales:,.2f}")
+    c3.metric("Maximum Sales", f"{maximum_sales:,.2f}")
+    c4.metric("Minimum Sales", f"{minimum_sales:,.2f}")
 
-    # Grouped sales data
+    # Grouped Sales Data
     grouped_data = filtered_df.groupby(
-        category_column, as_index=False
-    )[sales_column].sum()
+        category_column
+    )[sales_column].sum().sort_values(ascending=False)
 
-    grouped_data = grouped_data.sort_values(
-        sales_column, ascending=False
-    )
-
-    # Interactive charts
+    # Sales Visualizations
     st.divider()
     st.subheader("📊 Sales Visualizations")
 
@@ -129,78 +138,25 @@ if uploaded_file is not None:
 
     with chart1:
 
-        fig_bar = px.bar(
-            grouped_data.head(15),
-            x=category_column,
-            y=sales_column,
-            color=category_column,
-            title="Category-wise Sales"
-        )
-
-        st.plotly_chart(
-            fig_bar,
-            use_container_width=True
-        )
+        st.markdown("### Category-wise Sales")
+        st.bar_chart(grouped_data.head(15))
 
     with chart2:
 
-        pie_data = grouped_data[
-            grouped_data[sales_column] > 0
-        ].head(15)
+        st.markdown("### Top 10 Sales Categories")
+        st.bar_chart(grouped_data.head(10))
 
-        if not pie_data.empty:
-
-            fig_pie = px.pie(
-                pie_data,
-                names=category_column,
-                values=sales_column,
-                hole=0.4,
-                title="Sales Distribution"
-            )
-
-            st.plotly_chart(
-                fig_pie,
-                use_container_width=True
-            )
-
-    chart3, chart4 = st.columns(2)
-
-    with chart3:
-
-        fig_hist = px.histogram(
-            filtered_df,
-            x=sales_column,
-            nbins=30,
-            title="Sales Frequency Distribution"
-        )
-
-        st.plotly_chart(
-            fig_hist,
-            use_container_width=True
-        )
-
-    with chart4:
-
-        fig_box = px.box(
-            filtered_df,
-            y=sales_column,
-            title="Sales Statistical Analysis"
-        )
-
-        st.plotly_chart(
-            fig_box,
-            use_container_width=True
-        )
-
-    # Sales trend
+    # Sales Trend Analysis
+    st.divider()
     st.subheader("📅 Sales Trend Analysis")
 
     date_column = st.selectbox(
         "Select Date Column",
-        ["None"] + df.columns.tolist()
+        [None] + category_options,
+        format_func=lambda x: "Select a date column" if x is None else x
     )
 
-    if date_column != "None":
+    if date_column is not None:
 
         trend_df = filtered_df.copy()
 
@@ -215,44 +171,40 @@ if uploaded_file is not None:
 
         if not trend_df.empty:
 
-            trend_df = trend_df.groupby(
-                date_column, as_index=False
-            )[sales_column].sum()
+            trend_data = trend_df.groupby(
+                date_column
+            )[sales_column].sum().sort_index()
 
-            fig_line = px.line(
-                trend_df,
-                x=date_column,
-                y=sales_column,
-                markers=True,
-                title="Sales Over Time"
-            )
+            st.markdown("### Sales Line Chart")
+            st.line_chart(trend_data)
 
-            st.plotly_chart(
-                fig_line,
-                use_container_width=True
-            )
+            st.markdown("### Sales Area Chart")
+            st.area_chart(trend_data)
 
         else:
             st.warning("No valid dates found.")
 
-    # Statistical summary
+    # Category-wise Sales Summary
+    st.divider()
+    st.subheader("📦 Category-wise Sales Summary")
+
+    st.dataframe(grouped_data.reset_index())
+
+    # Statistical Summary
     st.divider()
     st.subheader("📑 Statistical Summary")
 
     st.dataframe(
-        filtered_df[numeric_columns].describe(),
-        use_container_width=True
+        filtered_df[numeric_columns].describe()
     )
 
-    # Filtered dataset
-    st.subheader("🔍 Filtered Sales Data")
+    # Filtered Dataset
+    st.divider()
+    st.subheader("🔍 Filtered Sales Dataset")
 
-    st.dataframe(
-        filtered_df,
-        use_container_width=True
-    )
+    st.dataframe(filtered_df)
 
-    # Download dataset
+    # Download Filtered Dataset
     csv = filtered_df.to_csv(index=False).encode("utf-8")
 
     st.download_button(
@@ -264,12 +216,8 @@ if uploaded_file is not None:
 
 else:
 
-    st.info("👈 Upload a CSV or Excel dataset from the sidebar to get started.")
+    st.info("👈 Please upload a CSV or Excel dataset from the sidebar.")
 
 # Footer
 st.divider()
-st.markdown(
-    "<center>Sales Analytics Dashboard | "
-    "Developed using Python and Streamlit</center>",
-    unsafe_allow_html=True
-)
+st.caption("Sales Analytics Dashboard | Developed using Python and Streamlit")
